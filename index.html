@@ -20,6 +20,7 @@ button{font:inherit;font-weight:700;border:0;border-radius:999px;padding:11px;cu
 button.rec{background:#efe7d4}
 button.shr{background:#25d366;color:#082111}
 button.all-shr{background:#3b2b12;color:#f7e4b2;border:1px solid #c9a24b}
+button.bg-play{background:#1b3b32;color:#e9fff8;border:1px solid #48a98e}
 button:disabled{opacity:.48;cursor:not-allowed}
 .share-panel{display:none;flex-direction:column;gap:8px;padding:10px;border-radius:12px;background:#1a150e;border:1px solid #5a4a2a}
 .share-panel.open{display:flex}
@@ -45,6 +46,7 @@ footer{text-align:center;padding:14px 16px;font-size:13px;color:#c9a24b;backgrou
     </div>
     <label>الخلفية الإسلامية<select id="bg"></select></label>
     <label>اسم حسابك (يظهر بالختام)<input id="acc" value="@اسم_حسابك"></label>
+    <button id="bgKahf" class="bg-play">🎧 تشغيل سورة الكهف في الخلفية</button>
     <button id="prev">▶ معاينة</button>
     <button id="rc" class="rec">⏺ تجهيز وحفظ الفيديو</button>
     <button id="sh" class="shr">📤 مشاركة كفيديو (واتساب / تيك توك)</button>
@@ -57,10 +59,11 @@ footer{text-align:center;padding:14px 16px;font-size:13px;color:#c9a24b;backgrou
         <button id="saveHintBtn">🎬 تيك توك / إنستغرام / سناب</button>
       </div>
     </div>
-    <div id="st">اختر المحتوى أو اكتب دعاءً ثم اضغط معاينة أو مشاركة كفيديو.</div>
+    <div id="st">اختر المحتوى أو اكتب دعاءً ثم اضغط معاينة أو تشغيل الكهف في الخلفية.</div>
     <a id="dl" style="display:none">⬇️ حفظ الفيديو في الاستوديو</a>
   </div>
 </div>
+<audio id="bgAudio" playsinline webkit-playsinline preload="auto"></audio>
 <footer>جميع الحقوق محفوظة © خدمات الإنترنت الشاملة</footer>
 <script>
 var KAHF_ALL=Array.from({length:110},function(_,i){return i+1});
@@ -100,12 +103,86 @@ TH.forEach(function(t,i){$('bg').add(new Option(t[0],i))});
 
 function st(t){$('st').textContent=t}
 var cache={},mosque=new Path2D(MOS),ctx,items=[],total=0,busy=false,lastFile=null,dirty=true;
+var bgAudio=$('bgAudio'),bgActive=false,bgQueue=[],bgIndex=0,bgRecName='';
 function pad(n,l){return String(n).padStart(l,'0')}
 function surahName(num){
   if(num===18)return'الكهف';
   if(num===62)return'الجمعة';
   return'البقرة';
 }
+function ayahAudioUrl(recFolder,surahNum,ayahNum){
+  return 'https://everyayah.com/data/'+recFolder+'/'+pad(surahNum,3)+pad(ayahNum,3)+'.mp3';
+}
+
+function updateMediaSession(ayahNum){
+  if(!('mediaSession' in navigator))return;
+  var acc=$('acc').value.trim();
+  navigator.mediaSession.metadata=new MediaMetadata({
+    title:'سورة الكهف · آية '+ayahNum,
+    artist:bgRecName||'تلاوة قرآنية',
+    album:acc||'خدمات الإنترنت الشاملة'
+  });
+  navigator.mediaSession.playbackState=bgActive?'playing':'paused';
+}
+
+function stopBgKahf(silent){
+  bgActive=false;
+  bgAudio.pause();
+  $('bgKahf').textContent='🎧 تشغيل سورة الكهف في الخلفية';
+  if('mediaSession' in navigator)navigator.mediaSession.playbackState='paused';
+  if(!silent)st('تم إيقاف تشغيل سورة الكهف في الخلفية.');
+}
+
+function playBgAyah(idx){
+  if(!bgActive||idx>=bgQueue.length){
+    stopBgKahf(true);
+    st('اكتملت تلاوة سورة الكهف في الخلفية ✅');
+    return;
+  }
+  bgIndex=idx;
+  var ayahNum=bgQueue[idx];
+  bgAudio.src=ayahAudioUrl(bgRecName,18,ayahNum);
+  updateMediaSession(ayahNum);
+  st('يعمل في الخلفية: سورة الكهف · آية '+ayahNum+' من '+bgQueue.length+' ('+bgRecName+')');
+  bgAudio.play().catch(function(){
+    st('تعذر استمرار التشغيل تلقائيًا؛ اضغط الزر مجددًا للسماح بالصوت على جهازك.');
+    stopBgKahf(true);
+  });
+}
+
+bgAudio.onended=function(){
+  if(bgActive)playBgAyah(bgIndex+1);
+};
+
+if('mediaSession' in navigator){
+  try{
+    navigator.mediaSession.setActionHandler('play',function(){
+      if(!bgActive){startBgKahf()}
+      else{bgAudio.play();bgActive=true;navigator.mediaSession.playbackState='playing';$('bgKahf').textContent='⏹ إيقاف سورة الكهف في الخلفية'}
+    });
+    navigator.mediaSession.setActionHandler('pause',function(){
+      bgAudio.pause();bgActive=false;navigator.mediaSession.playbackState='paused';$('bgKahf').textContent='🎧 استئناف سورة الكهف في الخلفية';
+    });
+    navigator.mediaSession.setActionHandler('nexttrack',function(){
+      if(bgActive)playBgAyah(bgIndex+1);
+    });
+    navigator.mediaSession.setActionHandler('previoustrack',function(){
+      if(bgActive)playBgAyah(Math.max(0,bgIndex-1));
+    });
+  }catch(e){}
+}
+
+function startBgKahf(){
+  if(bgActive){stopBgKahf(false);return;}
+  var rc=RECS[$('rec').value];
+  bgRecName=rc[0];
+  bgQueue=KAHF_ALL.slice();
+  bgActive=true;
+  $('bgKahf').textContent='⏹ إيقاف سورة الكهف في الخلفية';
+  playBgAyah(0);
+}
+
+$('bgKahf').onclick=startBgKahf;
 
 function syncCustomBox(){
   var mode=SETS[$('set').value][1];
@@ -118,6 +195,7 @@ syncCustomBox();
   var ev=(id==='ctxt'||id==='cref'||id==='acc')?'oninput':'onchange';
   $(id)[ev]=function(){
     if(id==='set')syncCustomBox();
+    if(id==='rec'&&bgActive){startBgKahf();startBgKahf();}
     dirty=true;lastFile=null;$('dl').style.display='none';
   };
 });
@@ -136,6 +214,7 @@ function makeAmbientBuffer(dur){
 }
 
 async function load(){
+  stopBgKahf(true);
   await document.fonts.load('40px Amiri');
   var rc=RECS[$('rec').value],S=SETS[$('set').value];
   if(!ctx)ctx=new (window.AudioContext||window.webkitAudioContext)();
@@ -148,7 +227,7 @@ async function load(){
       if(!cache[k]){
         st('جاري تحميل الآية '+a+' من '+S[3].length+'...');
         var tx=await fetch('https://api.alquran.cloud/v1/ayah/'+S[2]+':'+a+'/quran-uthmani').then(function(r){return r.json()});
-        var ab=await fetch('https://everyayah.com/data/'+rc[1]+'/'+pad(S[2],3)+pad(a,3)+'.mp3').then(function(r){if(!r.ok)throw 0;return r.arrayBuffer()});
+        var ab=await fetch(ayahAudioUrl(rc[1],S[2],a)).then(function(r){if(!r.ok)throw 0;return r.arrayBuffer()});
         cache[k]={text:tx.data.text,buf:await ctx.decodeAudioData(ab)};
       }
       items.push({text:cache[k].text,buf:cache[k].buf,ref:'سورة '+surahName(S[2])+' · آية '+a,isVerse:true});
