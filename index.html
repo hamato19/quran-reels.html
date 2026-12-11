@@ -9,6 +9,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="استوديو القرآن">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png">
 <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Tajawal:wght@400;700&display=swap" rel="stylesheet">
 <style>
 body{margin:0;background:#120f0a;color:#f4efe6;font-family:Tajawal,Tahoma,sans-serif;display:flex;flex-direction:column;min-height:100vh}
@@ -140,21 +142,17 @@ function createPngAppIcon(size){
   }catch(e){return '';}
 }
 
-(function setupPwaManifestAndSw(){
-  try{
+(function setupPwaCompat(){
+  var isSecureContextHost=('serviceWorker' in navigator) && (location.protocol==='https:' || location.hostname==='localhost' || location.hostname==='127.0.0.1');
+  if(!isSecureContextHost)return;
+
+  fetch('./manifest.webmanifest',{cache:'no-store'}).then(function(r){
+    if(r && r.ok)return;
     var icon192=createPngAppIcon(192);
     var icon512=createPngAppIcon(512);
-    if(icon192){
-      var appleLink=document.createElement('link');
-      appleLink.rel='apple-touch-icon';
-      appleLink.sizes='192x192';
-      appleLink.href=icon192;
-      document.head.appendChild(appleLink);
-    }
     var icons=[];
     if(icon192)icons.push({src:icon192,sizes:'192x192',type:'image/png'});
     if(icon512)icons.push({src:icon512,sizes:'512x512',type:'image/png'});
-
     var manifest={
       name:'استوديو ريلز القرآن والأدعية',
       short_name:'استوديو القرآن',
@@ -168,44 +166,29 @@ function createPngAppIcon(size){
       icons:icons
     };
     var mBlob=new Blob([JSON.stringify(manifest)],{type:'application/manifest+json;charset=utf-8'});
-    var mLink=document.createElement('link');
-    mLink.rel='manifest';
-    mLink.href=URL.createObjectURL(mBlob);
-    document.head.appendChild(mLink);
-  }catch(e){}
+    var link=document.querySelector('link[rel="manifest"]');
+    if(link)link.href=URL.createObjectURL(mBlob);
+  }).catch(function(){});
 
-  if('serviceWorker' in navigator && (location.protocol==='https:' || location.hostname==='localhost' || location.hostname==='127.0.0.1')){
+  fetch('./sw.js',{cache:'no-store'}).then(function(r){
+    if(r && r.ok){
+      return navigator.serviceWorker.register('./sw.js',{scope:'./'});
+    }
     var swCode=[
-      "var SW_CACHE='quran-reels-sw-v1';",
+      "var SW_CACHE='quran-reels-sw-v2';",
       "var DATA_CACHE='quran-reels-offline-v1';",
-      "self.addEventListener('install',function(e){",
-      "  e.waitUntil(caches.open(SW_CACHE).then(function(c){return c.addAll(['./']).catch(function(){})}).then(function(){return self.skipWaiting()}));",
-      "});",
-      "self.addEventListener('activate',function(e){",
-      "  e.waitUntil(caches.keys().then(function(keys){return Promise.all(keys.filter(function(k){return k!==SW_CACHE && k!==DATA_CACHE}).map(function(k){return caches.delete(k)}))}).then(function(){return self.clients.claim()}));",
-      "});",
-      "self.addEventListener('fetch',function(e){",
-      "  if(e.request.method!=='GET')return;",
-      "  var u=e.request.url;",
-      "  var isQuran=u.indexOf('api.alquran.cloud')>-1 || u.indexOf('everyayah.com')>-1;",
-      "  if(isQuran){",
-      "    e.respondWith(caches.open(DATA_CACHE).then(function(dc){return dc.match(e.request).then(function(hit){if(hit)return hit;return fetch(e.request).then(function(res){if(res && res.ok)dc.put(e.request,res.clone());return res}).catch(function(){return hit || Response.error()})})}));",
-      "    return;",
-      "  }",
-      "  e.respondWith(caches.open(SW_CACHE).then(function(sc){return sc.match(e.request).then(function(hit){var net=fetch(e.request).then(function(res){if(res && res.ok && res.type!=='opaque')sc.put(e.request,res.clone());return res}).catch(function(){return hit});return hit || net})}));",
-      "});"
+      "self.addEventListener('install',function(e){e.waitUntil(caches.open(SW_CACHE).then(function(c){return c.addAll(['./']).catch(function(){})}).then(function(){return self.skipWaiting()}))});",
+      "self.addEventListener('activate',function(e){e.waitUntil(caches.keys().then(function(keys){return Promise.all(keys.filter(function(k){return k!==SW_CACHE && k!==DATA_CACHE}).map(function(k){return caches.delete(k)}))}).then(function(){return self.clients.claim()}))});",
+      "self.addEventListener('fetch',function(e){if(e.request.method!=='GET')return;var u=e.request.url;var isQuran=u.indexOf('api.alquran.cloud')>-1 || u.indexOf('everyayah.com')>-1;if(isQuran){e.respondWith(caches.open(DATA_CACHE).then(function(dc){return dc.match(e.request).then(function(hit){if(hit)return hit;return fetch(e.request).then(function(res){if(res && res.ok)dc.put(e.request,res.clone());return res}).catch(function(){return hit || Response.error()})})}));return;}e.respondWith(caches.open(SW_CACHE).then(function(sc){return sc.match(e.request).then(function(hit){var net=fetch(e.request).then(function(res){if(res && res.ok && res.type!=='opaque')sc.put(e.request,res.clone());return res}).catch(function(){return hit});return hit || net})}));});"
     ].join('\n');
-    try{
-      var swBlob=new Blob([swCode],{type:'application/javascript;charset=utf-8'});
-      var swUrl=URL.createObjectURL(swBlob);
-      navigator.serviceWorker.register(swUrl,{scope:'./'}).then(function(){
-        var el=document.getElementById('st');
-        if(el && el.textContent.indexOf('جاهز')===0){
-          el.textContent='Service Worker نشط ✅ التطبيق جاهز للتثبيت والعمل أوفلاين على الأيفون والأندرويد.';
-        }
-      }).catch(function(){});
-    }catch(e){}
-  }
+    var swBlob=new Blob([swCode],{type:'application/javascript;charset=utf-8'});
+    return navigator.serviceWorker.register(URL.createObjectURL(swBlob),{scope:'./'});
+  }).then(function(){
+    var el=document.getElementById('st');
+    if(el && el.textContent.indexOf('جاهز')===0){
+      el.textContent='Service Worker نشط ✅ التطبيق جاهز للتثبيت والعمل أوفلاين على الأيفون والأندرويد.';
+    }
+  }).catch(function(){});
 })();
 
 var deferredInstallPrompt=null;
