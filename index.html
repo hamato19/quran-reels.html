@@ -22,6 +22,7 @@ textarea{min-height:84px;resize:vertical;line-height:1.7}
 .custom-box.show{display:flex}
 button{font:inherit;font-weight:700;border:0;border-radius:999px;padding:11px;cursor:pointer;background:#c9a24b;color:#2b2418}
 button.inst{background:#2d2210;color:#ffe6a3;border:1px solid #c9a24b}
+button.off-dl{background:#252118;color:#f2dfb0;border:1px solid #8c7038}
 button.rec{background:#efe7d4}
 button.shr{background:#25d366;color:#082111}
 button.all-shr{background:#3b2b12;color:#f7e4b2;border:1px solid #c9a24b}
@@ -52,6 +53,7 @@ footer{text-align:center;padding:14px 16px;font-size:13px;color:#c9a24b;backgrou
     </div>
     <label>الخلفية الإسلامية<select id="bg"></select></label>
     <label>اسم حسابك (يظهر بالختام)<input id="acc" value="@اسم_حسابك"></label>
+    <button id="offlineCacheBtn" class="off-dl">⬇ حفظ الآيات للعمل بدون إنترنت</button>
     <button id="bgKahf" class="bg-play">🎧 تشغيل سورة الكهف في الخلفية</button>
     <button id="prev">▶ معاينة</button>
     <button id="rc" class="rec">⏺ تجهيز وحفظ الفيديو</button>
@@ -65,7 +67,7 @@ footer{text-align:center;padding:14px 16px;font-size:13px;color:#c9a24b;backgrou
         <button id="saveHintBtn">🎬 تيك توك / إنستغرام / سناب</button>
       </div>
     </div>
-    <div id="st">اختر المحتوى أو اكتب دعاءً ثم اضغط معاينة أو تشغيل الكهف في الخلفية.</div>
+    <div id="st">جاهز للعمل أونلاين وأوفلاين مع تشغيل الخلفية للأيفون والأندرويد.</div>
     <a id="dl" style="display:none">⬇️ حفظ الفيديو في الاستوديو</a>
   </div>
 </div>
@@ -172,39 +174,109 @@ SETS.forEach(function(s,i){$('set').add(new Option(s[0],i))});
 $('bg').add(new Option("تلقائي (تتغير مع كل مقطع)",-1));
 TH.forEach(function(t,i){$('bg').add(new Option(t[0],i))});
 
+try{
+  if(localStorage.getItem('qrs_acc'))$('acc').value=localStorage.getItem('qrs_acc');
+  if(localStorage.getItem('qrs_ctxt'))$('ctxt').value=localStorage.getItem('qrs_ctxt');
+  if(localStorage.getItem('qrs_cref'))$('cref').value=localStorage.getItem('qrs_cref');
+}catch(e){}
+
 function st(t){$('st').textContent=t}
 var cache={},mosque=new Path2D(MOS),ctx,items=[],total=0,busy=false,lastFile=null,dirty=true;
-var bgAudio=$('bgAudio'),bgActive=false,bgQueue=[],bgIndex=0,bgRecName='';
+var bgAudio=$('bgAudio'),bgActive=false,bgQueue=[],bgIndex=0,bgRecName='',bgRecFolder='',bgObjectUrl='';
+var OFF_CACHE='quran-reels-offline-v1';
+
 function pad(n,l){return String(n).padStart(l,'0')}
 function surahName(num){
   if(num===18)return'الكهف';
   if(num===62)return'الجمعة';
   return'البقرة';
 }
+function ayahTextUrl(surahNum,ayahNum){
+  return 'https://api.alquran.cloud/v1/ayah/'+surahNum+':'+ayahNum+'/quran-uthmani';
+}
 function ayahAudioUrl(recFolder,surahNum,ayahNum){
   return 'https://everyayah.com/data/'+recFolder+'/'+pad(surahNum,3)+pad(ayahNum,3)+'.mp3';
+}
+
+async function putInOfflineCache(url,response){
+  if(!('caches' in window))return;
+  try{
+    var c=await caches.open(OFF_CACHE);
+    await c.put(url,response.clone());
+  }catch(e){}
+}
+
+async function getFromOfflineCache(url){
+  if(!('caches' in window))return null;
+  try{
+    var c=await caches.open(OFF_CACHE);
+    return await c.match(url);
+  }catch(e){return null;}
+}
+
+async function fetchAyahText(surahNum,ayahNum){
+  var url=ayahTextUrl(surahNum,ayahNum);
+  var cachedResp=await getFromOfflineCache(url);
+  if(cachedResp)return await cachedResp.json();
+  var resp=await fetch(url);
+  if(!resp.ok)throw new Error('text fetch failed');
+  await putInOfflineCache(url,resp);
+  return await resp.json();
+}
+
+async function fetchAyahAudioArrayBuffer(recFolder,surahNum,ayahNum){
+  var url=ayahAudioUrl(recFolder,surahNum,ayahNum);
+  var cachedResp=await getFromOfflineCache(url);
+  if(cachedResp)return await cachedResp.arrayBuffer();
+  var resp=await fetch(url);
+  if(!resp.ok)throw new Error('audio fetch failed');
+  await putInOfflineCache(url,resp);
+  return await resp.arrayBuffer();
+}
+
+function makeSilentWavBlob(sec){
+  var sr=22050,samples=Math.max(1,Math.floor(sr*sec));
+  var buf=new ArrayBuffer(44+samples*2),view=new DataView(buf);
+  function wStr(off,s){for(var i=0;i<s.length;i++)view.setUint8(off+i,s.charCodeAt(i))}
+  wStr(0,'RIFF');view.setUint32(4,36+samples*2,true);wStr(8,'WAVE');wStr(12,'fmt ');
+  view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,1,true);
+  view.setUint32(24,sr,true);view.setUint32(28,sr*2,true);view.setUint16(32,2,true);view.setUint16(34,16,true);
+  wStr(36,'data');view.setUint32(40,samples*2,true);
+  return new Blob([buf],{type:'audio/wav'});
 }
 
 function updateMediaSession(ayahNum){
   if(!('mediaSession' in navigator))return;
   var acc=$('acc').value.trim();
-  navigator.mediaSession.metadata=new MediaMetadata({
-    title:'سورة الكهف · آية '+ayahNum,
-    artist:bgRecName||'تلاوة قرآنية',
-    album:acc||'خدمات الإنترنت الشاملة'
-  });
-  navigator.mediaSession.playbackState=bgActive?'playing':'paused';
+  try{
+    navigator.mediaSession.metadata=new MediaMetadata({
+      title:'سورة الكهف · آية '+ayahNum,
+      artist:bgRecName||'تلاوة قرآنية',
+      album:acc||'خدمات الإنترنت الشاملة'
+    });
+    navigator.mediaSession.playbackState=bgActive?'playing':'paused';
+  }catch(e){}
+}
+
+function releaseBgUrl(){
+  if(bgObjectUrl){
+    try{URL.revokeObjectURL(bgObjectUrl)}catch(e){}
+    bgObjectUrl='';
+  }
 }
 
 function stopBgKahf(silent){
   bgActive=false;
   bgAudio.pause();
+  releaseBgUrl();
   $('bgKahf').textContent='🎧 تشغيل سورة الكهف في الخلفية';
-  if('mediaSession' in navigator)navigator.mediaSession.playbackState='paused';
+  if('mediaSession' in navigator){
+    try{navigator.mediaSession.playbackState='paused'}catch(e){}
+  }
   if(!silent)st('تم إيقاف تشغيل سورة الكهف في الخلفية.');
 }
 
-function playBgAyah(idx){
+async function playBgAyah(idx){
   if(!bgActive||idx>=bgQueue.length){
     stopBgKahf(true);
     st('اكتملت تلاوة سورة الكهف في الخلفية ✅');
@@ -212,13 +284,40 @@ function playBgAyah(idx){
   }
   bgIndex=idx;
   var ayahNum=bgQueue[idx];
-  bgAudio.src=ayahAudioUrl(bgRecName,18,ayahNum);
   updateMediaSession(ayahNum);
-  st('يعمل في الخلفية: سورة الكهف · آية '+ayahNum+' من '+bgQueue.length+' ('+bgRecName+')');
-  bgAudio.play().catch(function(){
-    st('تعذر استمرار التشغيل تلقائيًا؛ اضغط الزر مجددًا للسماح بالصوت على جهازك.');
-    stopBgKahf(true);
-  });
+  releaseBgUrl();
+
+  var url=ayahAudioUrl(bgRecFolder,18,ayahNum);
+  var cachedResp=await getFromOfflineCache(url);
+  if(!bgActive)return;
+
+  if(cachedResp){
+    var b=await cachedResp.blob();
+    bgObjectUrl=URL.createObjectURL(b);
+    bgAudio.src=bgObjectUrl;
+    st('أوفلاين نشط في الخلفية: سورة الكهف · آية '+ayahNum+' من '+bgQueue.length+' ('+bgRecName+')');
+  }else if(navigator.onLine){
+    bgAudio.src=url;
+    st('يعمل في الخلفية: سورة الكهف · آية '+ayahNum+' من '+bgQueue.length+' ('+bgRecName+')');
+    fetch(url).then(function(r){if(r.ok)putInOfflineCache(url,r)}).catch(function(){});
+  }else{
+    var fallbackBlob=makeSilentWavBlob(3);
+    bgObjectUrl=URL.createObjectURL(fallbackBlob);
+    bgAudio.src=bgObjectUrl;
+    st('بدون إنترنت: الآية '+ayahNum+' غير محفوظة؛ ينتقل تلقائيًا للآيات المحفوظة في الخلفية...');
+  }
+
+  try{
+    await bgAudio.play();
+  }catch(e){
+    if(bgActive){
+      var silence=makeSilentWavBlob(3);
+      releaseBgUrl();
+      bgObjectUrl=URL.createObjectURL(silence);
+      bgAudio.src=bgObjectUrl;
+      bgAudio.play().catch(function(){});
+    }
+  }
 }
 
 bgAudio.onended=function(){
@@ -229,7 +328,7 @@ if('mediaSession' in navigator){
   try{
     navigator.mediaSession.setActionHandler('play',function(){
       if(!bgActive){startBgKahf()}
-      else{bgAudio.play();bgActive=true;navigator.mediaSession.playbackState='playing';$('bgKahf').textContent='⏹ إيقاف سورة الكهف في الخلفية'}
+      else{bgAudio.play().catch(function(){});bgActive=true;navigator.mediaSession.playbackState='playing';$('bgKahf').textContent='⏹ إيقاف سورة الكهف في الخلفية'}
     });
     navigator.mediaSession.setActionHandler('pause',function(){
       bgAudio.pause();bgActive=false;navigator.mediaSession.playbackState='paused';$('bgKahf').textContent='🎧 استئناف سورة الكهف في الخلفية';
@@ -247,26 +346,68 @@ function startBgKahf(){
   if(bgActive){stopBgKahf(false);return;}
   var rc=RECS[$('rec').value];
   bgRecName=rc[0];
+  bgRecFolder=rc[1];
   bgQueue=KAHF_ALL.slice();
   bgActive=true;
   $('bgKahf').textContent='⏹ إيقاف سورة الكهف في الخلفية';
+  var instantBlob=makeSilentWavBlob(1);
+  releaseBgUrl();
+  bgObjectUrl=URL.createObjectURL(instantBlob);
+  bgAudio.src=bgObjectUrl;
+  updateMediaSession(1);
+  bgAudio.play().catch(function(){});
   playBgAyah(0);
 }
 
 $('bgKahf').onclick=startBgKahf;
 
+async function cacheSelectedForOffline(){
+  if(busy)return;
+  var S=SETS[$('set').value];
+  if(S[1]!=='quran'){
+    st('الأدعية والنصوص المخصصة تعمل تلقائيًا بدون إنترنت ✅');
+    return;
+  }
+  var rc=RECS[$('rec').value];
+  busy=true;
+  $('offlineCacheBtn').disabled=true;
+  var ok=0,fail=0;
+  for(var i=0;i<S[3].length;i++){
+    var a=S[3][i];
+    st('جاري حفظ الآية '+a+' من '+S[3].length+' للعمل بدون إنترنت...');
+    try{
+      await fetchAyahText(S[2],a);
+      await fetchAyahAudioArrayBuffer(rc[1],S[2],a);
+      ok++;
+    }catch(e){
+      fail++;
+    }
+  }
+  busy=false;
+  $('offlineCacheBtn').disabled=false;
+  st('تم حفظ '+ok+' آية للعمل بدون إنترنت ✅'+(fail?' (تعذر حفظ '+fail+' آية، تحقق من الشبكة)':''));
+}
+
+$('offlineCacheBtn').onclick=cacheSelectedForOffline;
+
 function syncCustomBox(){
   var mode=SETS[$('set').value][1];
   $('cbox').classList.toggle('show',mode==='custom');
   $('rec').disabled=(mode!=='quran');
+  $('offlineCacheBtn').textContent=(mode==='quran')?'⬇ حفظ الآيات للعمل بدون إنترنت':'✅ الأدعية جاهزة بدون إنترنت';
 }
 syncCustomBox();
 
 ['rec','set','bg','acc','ctxt','cref','csec'].forEach(function(id){
   var ev=(id==='ctxt'||id==='cref'||id==='acc')?'oninput':'onchange';
   $(id)[ev]=function(){
+    try{
+      if(id==='acc')localStorage.setItem('qrs_acc',$('acc').value);
+      if(id==='ctxt')localStorage.setItem('qrs_ctxt',$('ctxt').value);
+      if(id==='cref')localStorage.setItem('qrs_cref',$('cref').value);
+    }catch(e){}
     if(id==='set')syncCustomBox();
-    if(id==='rec'&&bgActive){startBgKahf();startBgKahf();}
+    if(id==='rec'&&bgActive){stopBgKahf(true);startBgKahf();}
     dirty=true;lastFile=null;$('dl').style.display='none';
   };
 });
@@ -286,7 +427,7 @@ function makeAmbientBuffer(dur){
 
 async function load(){
   stopBgKahf(true);
-  await document.fonts.load('40px Amiri');
+  try{await document.fonts.load('40px Amiri')}catch(e){}
   var rc=RECS[$('rec').value],S=SETS[$('set').value];
   if(!ctx)ctx=new (window.AudioContext||window.webkitAudioContext)();
   items=[];
@@ -297,8 +438,8 @@ async function load(){
       var k=rc[1]+S[2]+':'+a;
       if(!cache[k]){
         st('جاري تحميل الآية '+a+' من '+S[3].length+'...');
-        var tx=await fetch('https://api.alquran.cloud/v1/ayah/'+S[2]+':'+a+'/quran-uthmani').then(function(r){return r.json()});
-        var ab=await fetch(ayahAudioUrl(rc[1],S[2],a)).then(function(r){if(!r.ok)throw 0;return r.arrayBuffer()});
+        var tx=await fetchAyahText(S[2],a);
+        var ab=await fetchAyahAudioArrayBuffer(rc[1],S[2],a);
         cache[k]={text:tx.data.text,buf:await ctx.decodeAudioData(ab)};
       }
       items.push({text:cache[k].text,buf:cache[k].buf,ref:'سورة '+surahName(S[2])+' · آية '+a,isVerse:true});
@@ -474,7 +615,7 @@ function frame(t){
   g.fillStyle=A;g.fillRect(0,0,W*Math.min(1,t/total),8);
 }
 
-function setBusy(b){busy=b;$('prev').disabled=$('rc').disabled=$('sh').disabled=$('shAll').disabled=b;if(!b)syncCustomBox()}
+function setBusy(b){busy=b;$('prev').disabled=$('rc').disabled=$('sh').disabled=$('shAll').disabled=$('offlineCacheBtn').disabled=b;if(!b)syncCustomBox()}
 
 function getCaption(){
   var base=SETS[$('set').value][0];
@@ -501,7 +642,7 @@ function buildVideo(autoShare){
   return new Promise(async function(resolve){
     if(busy)return resolve();
     setBusy(true);$('dl').style.display='none';
-    try{await load()}catch(e){st('تعذر التحميل. تأكد من الإنترنت وافتح الصفحة في Chrome مباشرة.');setBusy(false);return resolve()}
+    try{await load()}catch(e){st('تعذر التحميل. تأكد من الإنترنت أو احفظ الآيات مسبقًا للعمل بدون إنترنت.');setBusy(false);return resolve()}
     await ctx.resume();
     var dest=ctx.createMediaStreamDestination(),t0=ctx.currentTime+.3,chunks=[],mr;
     var mime=['video/mp4;codecs=avc1,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm'].find(function(m){return MediaRecorder.isTypeSupported(m)})||'';
@@ -538,7 +679,7 @@ function buildVideo(autoShare){
 
 $('prev').onclick=async function(){
   if(busy)return;setBusy(true);
-  try{await load()}catch(e){st('تعذر التحميل.');setBusy(false);return}
+  try{await load()}catch(e){st('تعذر التحميل. تأكد من الإنترنت أو احفظ الآيات مسبقًا للعمل بدون إنترنت.');setBusy(false);return}
   await ctx.resume();
   var t0=ctx.currentTime+.2;
   items.forEach(function(it){var s=ctx.createBufferSource();s.buffer=it.buf;s.connect(ctx.destination);s.start(t0+it.s)});
