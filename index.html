@@ -3,7 +3,11 @@
 <head>
 <meta charset="utf-8">
 <title>استوديو ريلز القرآن والأدعية</title>
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#120f0a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="استوديو القرآن">
 <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Tajawal:wght@400;700&display=swap" rel="stylesheet">
 <style>
 body{margin:0;background:#120f0a;color:#f4efe6;font-family:Tajawal,Tahoma,sans-serif;display:flex;flex-direction:column;min-height:100vh}
@@ -17,6 +21,7 @@ textarea{min-height:84px;resize:vertical;line-height:1.7}
 .custom-box{display:none;flex-direction:column;gap:8px;padding:10px;border-radius:12px;background:#1a150e;border:1px dashed #7a6234}
 .custom-box.show{display:flex}
 button{font:inherit;font-weight:700;border:0;border-radius:999px;padding:11px;cursor:pointer;background:#c9a24b;color:#2b2418}
+button.inst{background:#2d2210;color:#ffe6a3;border:1px solid #c9a24b}
 button.rec{background:#efe7d4}
 button.shr{background:#25d366;color:#082111}
 button.all-shr{background:#3b2b12;color:#f7e4b2;border:1px solid #c9a24b}
@@ -36,6 +41,7 @@ footer{text-align:center;padding:14px 16px;font-size:13px;color:#c9a24b;backgrou
   <canvas id="cv" width="1080" height="1920"></canvas>
   <div class="panel">
     <h1>🕌 استوديو ريلز القرآن والأدعية</h1>
+    <button id="installBtn" class="inst">📲 تثبيت التطبيق على الجوال (أيفون / أندرويد)</button>
     <label>القارئ (للآيات القرآنية)<select id="rec"></select></label>
     <label>المحتوى (آيات أو أدعية)<select id="set"></select></label>
     <div id="cbox" class="custom-box">
@@ -66,6 +72,71 @@ footer{text-align:center;padding:14px 16px;font-size:13px;color:#c9a24b;backgrou
 <audio id="bgAudio" playsinline webkit-playsinline preload="auto"></audio>
 <footer>جميع الحقوق محفوظة © خدمات الإنترنت الشاملة</footer>
 <script>
+(function setupPwaManifest(){
+  try{
+    var iconSvg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="96" fill="#120f0a"/><circle cx="256" cy="256" r="168" fill="none" stroke="#c9a24b" stroke-width="14"/><path d="M256 128a128 128 0 1 0 90 218 106 106 0 1 1-90-218z" fill="#c9a24b"/></svg>';
+    var iconUrl='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(iconSvg);
+    var appleLink=document.createElement('link');
+    appleLink.rel='apple-touch-icon';
+    appleLink.href=iconUrl;
+    document.head.appendChild(appleLink);
+
+    var manifest={
+      name:'استوديو ريلز القرآن والأدعية',
+      short_name:'استوديو القرآن',
+      lang:'ar',
+      dir:'rtl',
+      start_url:location.href,
+      display:'standalone',
+      background_color:'#120f0a',
+      theme_color:'#120f0a',
+      icons:[{src:iconUrl,sizes:'512x512',type:'image/svg+xml',purpose:'any'}]
+    };
+    var mBlob=new Blob([JSON.stringify(manifest)],{type:'application/manifest+json'});
+    var mLink=document.createElement('link');
+    mLink.rel='manifest';
+    mLink.href=URL.createObjectURL(mBlob);
+    document.head.appendChild(mLink);
+  }catch(e){}
+})();
+
+var deferredInstallPrompt=null;
+var isIos=/iphone|ipad|ipod/i.test(navigator.userAgent);
+var isStandalone=window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
+
+window.addEventListener('beforeinstallprompt',function(e){
+  e.preventDefault();
+  deferredInstallPrompt=e;
+  document.getElementById('installBtn').textContent='📲 تثبيت التطبيق الآن على الأندرويد';
+});
+
+window.addEventListener('appinstalled',function(){
+  deferredInstallPrompt=null;
+  document.getElementById('installBtn').textContent='✅ تم تثبيت التطبيق على الشاشة الرئيسية';
+  document.getElementById('st').textContent='تم تثبيت التطبيق بنجاح ✅ يمكنك فتحه مباشرة من الشاشة الرئيسية.';
+});
+
+if(isStandalone){
+  document.getElementById('installBtn').textContent='✅ يعمل كشاشة تطبيق مستقلة';
+}
+
+document.getElementById('installBtn').onclick=async function(){
+  if(deferredInstallPrompt){
+    deferredInstallPrompt.prompt();
+    var res=await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt=null;
+    if(res && res.outcome==='accepted'){
+      document.getElementById('st').textContent='جاري إضافة التطبيق إلى الشاشة الرئيسية...';
+    }
+    return;
+  }
+  if(isIos){
+    document.getElementById('st').textContent='على الأيفون (Safari): اضغط زر المشاركة (مربع بسهم للأعلى) ثم اختر (إضافة إلى الشاشة الرئيسية).';
+    return;
+  }
+  document.getElementById('st').textContent='على الأندرويد (Chrome): افتح قائمة المتصفح (⋮) ثم اختر (إضافة إلى الشاشة الرئيسية) أو (تثبيت التطبيق).';
+};
+
 var KAHF_ALL=Array.from({length:110},function(_,i){return i+1});
 var RECS=[
   ["مشاري العفاسي","Alafasy_128kbps"],
