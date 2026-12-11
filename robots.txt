@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://quran-reelshtml.vercel.app/sitemap.xml
