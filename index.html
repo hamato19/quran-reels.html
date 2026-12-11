@@ -12,6 +12,12 @@
 <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Tajawal:wght@400;700&display=swap" rel="stylesheet">
 <style>
 body{margin:0;background:#120f0a;color:#f4efe6;font-family:Tajawal,Tahoma,sans-serif;display:flex;flex-direction:column;min-height:100vh}
+.top-install{display:none;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;background:linear-gradient(90deg,#2a1f0d,#1c150a);border-bottom:1px solid #c9a24b;font-size:13px;color:#ffeab5;position:sticky;top:0;z-index:50}
+.top-install.show{display:flex}
+.top-install-actions{display:flex;gap:8px;flex-shrink:0}
+.top-install button{padding:7px 12px;font-size:12px;border-radius:999px;cursor:pointer;font-weight:700;border:0}
+.top-install .go{background:#c9a24b;color:#221b0f}
+.top-install .close{background:#332714;color:#f4efe6;border:1px solid #6d582e}
 .wrap{flex:1;display:flex;flex-wrap:wrap;gap:22px;justify-content:center;align-items:flex-start;padding:16px}
 canvas{height:min(82vh,640px);aspect-ratio:9/16;border-radius:18px;background:#000;box-shadow:0 12px 36px rgba(0,0,0,.65)}
 .panel{width:min(380px,100%);display:flex;flex-direction:column;gap:10px}
@@ -40,6 +46,13 @@ footer{text-align:center;padding:14px 16px;font-size:13px;color:#c9a24b;backgrou
 </style>
 </head>
 <body>
+<div id="topInstallBanner" class="top-install">
+  <span id="topInstallText">📲 ثبّت «استوديو القرآن» على شاشتك الرئيسية للوصول السريع والعمل أوفلاين</span>
+  <div class="top-install-actions">
+    <button id="topInstallGo" class="go">تثبيت الآن</button>
+    <button id="topInstallClose" class="close">إخفاء</button>
+  </div>
+</div>
 <div class="wrap">
   <canvas id="cv" width="1080" height="1920"></canvas>
   <div class="panel">
@@ -198,15 +211,33 @@ function createPngAppIcon(size){
 var deferredInstallPrompt=null;
 var isIos=/iphone|ipad|ipod/i.test(navigator.userAgent);
 var isStandalone=window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
+var topBanner=document.getElementById('topInstallBanner');
+var topBannerText=document.getElementById('topInstallText');
+
+function showInstallPromptOnOpen(){
+  if(isStandalone || !topBanner)return;
+  if(isIos){
+    topBannerText.textContent='📲 أيفون (Safari): اضغط مشاركة (⬆️) ثم «إضافة إلى الشاشة الرئيسية»';
+  }else{
+    topBannerText.textContent='📲 ثبّت «استوديو القرآن» مباشرة على شاشة الجوال';
+  }
+  topBanner.classList.add('show');
+}
+
+window.addEventListener('DOMContentLoaded',function(){
+  setTimeout(showInstallPromptOnOpen,350);
+});
 
 window.addEventListener('beforeinstallprompt',function(e){
   e.preventDefault();
   deferredInstallPrompt=e;
   document.getElementById('installBtn').textContent='📲 تثبيت التطبيق الآن على الأندرويد';
+  showInstallPromptOnOpen();
 });
 
 window.addEventListener('appinstalled',function(){
   deferredInstallPrompt=null;
+  if(topBanner)topBanner.classList.remove('show');
   document.getElementById('installBtn').textContent='✅ تم تثبيت التطبيق على الشاشة الرئيسية';
   document.getElementById('st').textContent='تم تثبيت التطبيق بنجاح ✅ يمكنك فتحه مباشرة من الشاشة الرئيسية.';
 });
@@ -215,22 +246,30 @@ if(isStandalone){
   document.getElementById('installBtn').textContent='✅ يعمل كشاشة تطبيق مستقلة';
 }
 
-document.getElementById('installBtn').onclick=async function(){
+document.getElementById('topInstallClose').onclick=function(){
+  if(topBanner)topBanner.classList.remove('show');
+};
+
+async function triggerInstallFlow(){
   if(deferredInstallPrompt){
     deferredInstallPrompt.prompt();
     var res=await deferredInstallPrompt.userChoice;
     deferredInstallPrompt=null;
     if(res && res.outcome==='accepted'){
+      if(topBanner)topBanner.classList.remove('show');
       document.getElementById('st').textContent='جاري إضافة التطبيق إلى الشاشة الرئيسية...';
     }
     return;
   }
   if(isIos){
-    document.getElementById('st').textContent='على الأيفون (Safari): اضغط زر المشاركة (مربع بسهم للأعلى) ثم اختر (إضافة إلى الشاشة الرئيسية).';
+    document.getElementById('st').textContent='على الأيفون (Safari): اضغط زر المشاركة (مربع بسهم للأعلى) ثم اختر (إضافة إلى الشاشة الرئيسية) ثم (إضافة).';
     return;
   }
   document.getElementById('st').textContent='على الأندرويد (Chrome): افتح قائمة المتصفح (⋮) ثم اختر (إضافة إلى الشاشة الرئيسية) أو (تثبيت التطبيق).';
-};
+}
+
+document.getElementById('topInstallGo').onclick=triggerInstallFlow;
+document.getElementById('installBtn').onclick=triggerInstallFlow;
 
 var KAHF_ALL=Array.from({length:110},function(_,i){return i+1});
 var RECS=[
