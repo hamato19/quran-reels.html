@@ -63,6 +63,7 @@ footer{text-align:center;padding:14px 16px;font-size:13px;color:#c9a24b;backgrou
 </div>
 <footer>جميع الحقوق محفوظة © خدمات الإنترنت الشاملة</footer>
 <script>
+var KAHF_ALL=Array.from({length:110},function(_,i){return i+1});
 var RECS=[
   ["مشاري العفاسي","Alafasy_128kbps"],
   ["ماهر المعيقلي","Maher_AlMuaiqly_64kbps"],
@@ -71,6 +72,7 @@ var RECS=[
   ["عبدالباسط عبدالصمد","Abdul_Basit_Murattal_192kbps"]
 ];
 var SETS=[
+  ["آيات: سورة الكهف كاملة (١-١١٠)","quran",18,KAHF_ALL],
   ["آيات: سورة الجمعة ٩-١١","quran",62,[9,10,11]],
   ["آيات: آية الكرسي","quran",2,[255]],
   ["آيات: أواخر سورة البقرة ٢٨٥-٢٨٦","quran",2,[285,286]],
@@ -99,6 +101,11 @@ TH.forEach(function(t,i){$('bg').add(new Option(t[0],i))});
 function st(t){$('st').textContent=t}
 var cache={},mosque=new Path2D(MOS),ctx,items=[],total=0,busy=false,lastFile=null,dirty=true;
 function pad(n,l){return String(n).padStart(l,'0')}
+function surahName(num){
+  if(num===18)return'الكهف';
+  if(num===62)return'الجمعة';
+  return'البقرة';
+}
 
 function syncCustomBox(){
   var mode=SETS[$('set').value][1];
@@ -135,15 +142,16 @@ async function load(){
   items=[];
 
   if(S[1]==='quran'){
-    for(var a of S[3]){
+    for(var idxA=0;idxA<S[3].length;idxA++){
+      var a=S[3][idxA];
       var k=rc[1]+S[2]+':'+a;
       if(!cache[k]){
-        st('جاري تحميل الآية '+a+'...');
+        st('جاري تحميل الآية '+a+' من '+S[3].length+'...');
         var tx=await fetch('https://api.alquran.cloud/v1/ayah/'+S[2]+':'+a+'/quran-uthmani').then(function(r){return r.json()});
         var ab=await fetch('https://everyayah.com/data/'+rc[1]+'/'+pad(S[2],3)+pad(a,3)+'.mp3').then(function(r){if(!r.ok)throw 0;return r.arrayBuffer()});
         cache[k]={text:tx.data.text,buf:await ctx.decodeAudioData(ab)};
       }
-      items.push({text:cache[k].text,buf:cache[k].buf,ref:'سورة '+(S[2]==62?'الجمعة':'البقرة')+' · آية '+a,isVerse:true});
+      items.push({text:cache[k].text,buf:cache[k].buf,ref:'سورة '+surahName(S[2])+' · آية '+a,isVerse:true});
     }
   }else{
     var list=[],refLabel='دعاء مبارك',sec=Math.max(4,Math.min(30,Number($('csec').value)||7));
