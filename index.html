@@ -6,6 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#120f0a">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="استوديو القرآن">
 <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Tajawal:wght@400;700&display=swap" rel="stylesheet">
@@ -102,32 +103,96 @@ function getHijriGregorianDates(now){
 var todayDates=getHijriGregorianDates(new Date());
 document.getElementById('todayDate').textContent='📅 '+todayDates.hijri+' | '+todayDates.gregorian+' م';
 
-(function setupPwaManifest(){
+function createPngAppIcon(size){
   try{
-    var iconSvg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="96" fill="#120f0a"/><circle cx="256" cy="256" r="168" fill="none" stroke="#c9a24b" stroke-width="14"/><path d="M256 128a128 128 0 1 0 90 218 106 106 0 1 1-90-218z" fill="#c9a24b"/></svg>';
-    var iconUrl='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(iconSvg);
-    var appleLink=document.createElement('link');
-    appleLink.rel='apple-touch-icon';
-    appleLink.href=iconUrl;
-    document.head.appendChild(appleLink);
+    var icv=document.createElement('canvas');
+    icv.width=size;icv.height=size;
+    var ig=icv.getContext('2d');
+    ig.fillStyle='#120f0a';
+    ig.fillRect(0,0,size,size);
+    ig.strokeStyle='#c9a24b';
+    ig.lineWidth=Math.max(4,size*0.03);
+    ig.beginPath();
+    ig.arc(size/2,size/2,size*0.34,0,Math.PI*2);
+    ig.stroke();
+    ig.fillStyle='#c9a24b';
+    ig.beginPath();
+    ig.arc(size/2,size/2,size*0.22,0,Math.PI*2);
+    ig.fill();
+    ig.fillStyle='#120f0a';
+    ig.beginPath();
+    ig.arc(size*0.58,size*0.44,size*0.18,0,Math.PI*2);
+    ig.fill();
+    return icv.toDataURL('image/png');
+  }catch(e){return '';}
+}
+
+(function setupPwaManifestAndSw(){
+  try{
+    var icon192=createPngAppIcon(192);
+    var icon512=createPngAppIcon(512);
+    if(icon192){
+      var appleLink=document.createElement('link');
+      appleLink.rel='apple-touch-icon';
+      appleLink.sizes='192x192';
+      appleLink.href=icon192;
+      document.head.appendChild(appleLink);
+    }
+    var icons=[];
+    if(icon192)icons.push({src:icon192,sizes:'192x192',type:'image/png'});
+    if(icon512)icons.push({src:icon512,sizes:'512x512',type:'image/png'});
 
     var manifest={
       name:'استوديو ريلز القرآن والأدعية',
       short_name:'استوديو القرآن',
       lang:'ar',
       dir:'rtl',
-      start_url:location.href,
+      start_url:'./',
+      scope:'./',
       display:'standalone',
       background_color:'#120f0a',
       theme_color:'#120f0a',
-      icons:[{src:iconUrl,sizes:'512x512',type:'image/svg+xml',purpose:'any'}]
+      icons:icons
     };
-    var mBlob=new Blob([JSON.stringify(manifest)],{type:'application/manifest+json'});
+    var mBlob=new Blob([JSON.stringify(manifest)],{type:'application/manifest+json;charset=utf-8'});
     var mLink=document.createElement('link');
     mLink.rel='manifest';
     mLink.href=URL.createObjectURL(mBlob);
     document.head.appendChild(mLink);
   }catch(e){}
+
+  if('serviceWorker' in navigator && (location.protocol==='https:' || location.hostname==='localhost' || location.hostname==='127.0.0.1')){
+    var swCode=[
+      "var SW_CACHE='quran-reels-sw-v1';",
+      "var DATA_CACHE='quran-reels-offline-v1';",
+      "self.addEventListener('install',function(e){",
+      "  e.waitUntil(caches.open(SW_CACHE).then(function(c){return c.addAll(['./']).catch(function(){})}).then(function(){return self.skipWaiting()}));",
+      "});",
+      "self.addEventListener('activate',function(e){",
+      "  e.waitUntil(caches.keys().then(function(keys){return Promise.all(keys.filter(function(k){return k!==SW_CACHE && k!==DATA_CACHE}).map(function(k){return caches.delete(k)}))}).then(function(){return self.clients.claim()}));",
+      "});",
+      "self.addEventListener('fetch',function(e){",
+      "  if(e.request.method!=='GET')return;",
+      "  var u=e.request.url;",
+      "  var isQuran=u.indexOf('api.alquran.cloud')>-1 || u.indexOf('everyayah.com')>-1;",
+      "  if(isQuran){",
+      "    e.respondWith(caches.open(DATA_CACHE).then(function(dc){return dc.match(e.request).then(function(hit){if(hit)return hit;return fetch(e.request).then(function(res){if(res && res.ok)dc.put(e.request,res.clone());return res}).catch(function(){return hit || Response.error()})})}));",
+      "    return;",
+      "  }",
+      "  e.respondWith(caches.open(SW_CACHE).then(function(sc){return sc.match(e.request).then(function(hit){var net=fetch(e.request).then(function(res){if(res && res.ok && res.type!=='opaque')sc.put(e.request,res.clone());return res}).catch(function(){return hit});return hit || net})}));",
+      "});"
+    ].join('\n');
+    try{
+      var swBlob=new Blob([swCode],{type:'application/javascript;charset=utf-8'});
+      var swUrl=URL.createObjectURL(swBlob);
+      navigator.serviceWorker.register(swUrl,{scope:'./'}).then(function(){
+        var el=document.getElementById('st');
+        if(el && el.textContent.indexOf('جاهز')===0){
+          el.textContent='Service Worker نشط ✅ التطبيق جاهز للتثبيت والعمل أوفلاين على الأيفون والأندرويد.';
+        }
+      }).catch(function(){});
+    }catch(e){}
+  }
 })();
 
 var deferredInstallPrompt=null;
@@ -275,10 +340,11 @@ function makeSilentWavBlob(sec){
 
 function updateMediaSession(ayahNum){
   if(!('mediaSession' in navigator))return;
+  var safeAyah=Math.max(1,Number(ayahNum)||1);
   var acc=$('acc').value.trim();
   try{
     navigator.mediaSession.metadata=new MediaMetadata({
-      title:'سورة الكهف · آية '+ayahNum,
+      title:'سورة الكهف · آية '+safeAyah,
       artist:bgRecName||'تلاوة قرآنية',
       album:acc||'خدمات الإنترنت الشاملة'
     });
