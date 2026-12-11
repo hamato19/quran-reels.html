@@ -1,0 +1,27 @@
+{
+  "name": "استوديو ريلز القرآن والأدعية",
+  "short_name": "استوديو القرآن",
+  "description": "استوديو ريلز القرآن والأدعية مع تشغيل الخلفية والعمل بدون إنترنت",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#120f0a",
+  "theme_color": "#120f0a",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
