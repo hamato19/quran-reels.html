@@ -15,6 +15,7 @@ body{margin:0;background:#120f0a;color:#f4efe6;font-family:Tajawal,Tahoma,sans-s
 canvas{height:min(82vh,640px);aspect-ratio:9/16;border-radius:18px;background:#000;box-shadow:0 12px 36px rgba(0,0,0,.65)}
 .panel{width:min(380px,100%);display:flex;flex-direction:column;gap:10px}
 h1{font-size:20px;margin:0;color:#c9a24b}
+.date-box{font-size:13px;color:#f5deb0;background:#1b150d;border:1px solid #5a4a2a;border-radius:10px;padding:8px 12px;text-align:center;line-height:1.7}
 label{font-size:13px;display:flex;flex-direction:column;gap:4px;color:#e8dec8}
 select,input,textarea{font:inherit;padding:9px 11px;border-radius:10px;border:1px solid #5a4a2a;background:#211b12;color:#f4efe6}
 textarea{min-height:84px;resize:vertical;line-height:1.7}
@@ -42,6 +43,7 @@ footer{text-align:center;padding:14px 16px;font-size:13px;color:#c9a24b;backgrou
   <canvas id="cv" width="1080" height="1920"></canvas>
   <div class="panel">
     <h1>🕌 استوديو ريلز القرآن والأدعية</h1>
+    <div id="todayDate" class="date-box">📅 جاري تحديد التاريخ الهجري والميلادي...</div>
     <button id="installBtn" class="inst">📲 تثبيت التطبيق على الجوال (أيفون / أندرويد)</button>
     <label>القارئ (للآيات القرآنية)<select id="rec"></select></label>
     <label>المحتوى (آيات أو أدعية)<select id="set"></select></label>
@@ -74,6 +76,32 @@ footer{text-align:center;padding:14px 16px;font-size:13px;color:#c9a24b;backgrou
 <audio id="bgAudio" playsinline webkit-playsinline preload="auto"></audio>
 <footer>جميع الحقوق محفوظة © خدمات الإنترنت الشاملة</footer>
 <script>
+function getHijriGregorianDates(now){
+  var d=now||new Date();
+  var hijri='';
+  var gregorian='';
+  try{
+    hijri=new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura',{
+      weekday:'long',day:'numeric',month:'long',year:'numeric'
+    }).format(d);
+  }catch(e){
+    hijri=new Intl.DateTimeFormat('ar-SA',{
+      weekday:'long',day:'numeric',month:'long',year:'numeric'
+    }).format(d);
+  }
+  try{
+    gregorian=new Intl.DateTimeFormat('ar-EG',{
+      day:'numeric',month:'long',year:'numeric'
+    }).format(d);
+  }catch(e){
+    gregorian=d.toLocaleDateString('ar');
+  }
+  return {hijri:hijri,gregorian:gregorian};
+}
+
+var todayDates=getHijriGregorianDates(new Date());
+document.getElementById('todayDate').textContent='📅 '+todayDates.hijri+' | '+todayDates.gregorian+' م';
+
 (function setupPwaManifest(){
   try{
     var iconSvg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="96" fill="#120f0a"/><circle cx="256" cy="256" r="168" fill="none" stroke="#c9a24b" stroke-width="14"/><path d="M256 128a128 128 0 1 0 90 218 106 106 0 1 1-90-218z" fill="#c9a24b"/></svg>';
@@ -588,8 +616,10 @@ function frame(t){
   var A=TH[th][3];
   if(t<2.5){
     var a=Math.min(1,t/.8);g.globalAlpha=a;
-    txt('جمعة مباركة',750,128,'#fff3cf','700 ');
-    txt('🤍',895,88,'#fff');g.globalAlpha=1;
+    txt('جمعة مباركة',720,124,'#fff3cf','700 ');
+    txt(todayDates.hijri,845,44,A,'');
+    txt(todayDates.gregorian+' م',905,40,'#f4efe6','');
+    txt('🤍',990,82,'#fff');g.globalAlpha=1;
   }else if(cur>=0){
     var it=items[cur],a=Math.min(1,(t-it.s)/.7);g.globalAlpha=a;
     var disp=it.isVerse?('﴿'+it.text+'﴾'):it.text;
@@ -621,7 +651,7 @@ function getCaption(){
   var base=SETS[$('set').value][0];
   var recName=SETS[$('set').value][1]==='quran'?(' - بصوت '+RECS[$('rec').value][0]):'';
   var acc=$('acc').value.trim();
-  return base+recName+(acc?' | '+acc:'')+' — خدمات الإنترنت الشاملة';
+  return base+recName+' ('+todayDates.hijri+' | '+todayDates.gregorian+' م)'+(acc?' | '+acc:'')+' — خدمات الإنترنت الشاملة';
 }
 
 async function shareVideoFile(file){
